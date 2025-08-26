@@ -21,13 +21,17 @@ impl DescreteLinearFee {
     }
 }
 impl ParkingFeeRule for DescreteLinearFee {
-    fn calculate_fee(&self, start: DateTime<Local>, end: DateTime<Local>) -> JPY {
+    fn calculate_fee(
+        &self,
+        start: DateTime<Local>,
+        end: DateTime<Local>,
+    ) -> (JPY, DateTime<Local>) {
         assert!(start <= end, "End time must be after start time");
 
         let delta = end - start;
         let d = (delta.as_seconds_f64() / self.unit_time.as_seconds_f64()).ceil() as u32;
 
-        JPY(d * self.fee_per_unit_time.0)
+        (JPY(d * self.fee_per_unit_time.0), end)
     }
 }
 
@@ -39,33 +43,36 @@ mod tests {
     fn charges_one_hour_if_exactly_one_hour() {
         let rule = DescreteLinearFee::per_hour(JPY(1000));
 
-        let delta = Duration::hours(1);
         let start = Local::now();
+        let end = start + (Duration::hours(1));
 
-        let result = rule.calculate_fee(start, start + delta);
-        assert_eq!(result, JPY(1000));
+        let (fee, current) = rule.calculate_fee(start, end);
+        assert_eq!(fee, JPY(1000));
+        assert_eq!(current, end);
     }
 
     #[test]
     fn charges_one_hour_if_less_than_one_hour() {
         let rule: DescreteLinearFee = DescreteLinearFee::per_hour(JPY(1000));
 
-        let delta = Duration::hours(1) - Duration::seconds(1);
         let start = Local::now();
+        let end = start + (Duration::hours(1) - Duration::seconds(1));
 
-        let result = rule.calculate_fee(start, start + delta);
-        assert_eq!(result, JPY(1000));
+        let (fee, current) = rule.calculate_fee(start, end);
+        assert_eq!(fee, JPY(1000));
+        assert_eq!(current, end);
     }
 
     #[test]
     fn charges_two_hour_if_more_than_one_hour() {
         let rule: DescreteLinearFee = DescreteLinearFee::per_hour(JPY(1000));
 
-        let delta = Duration::hours(1) + Duration::seconds(1);
         let start = Local::now();
+        let end = start + (Duration::hours(1) + Duration::seconds(1));
 
-        let result = rule.calculate_fee(start, start + delta);
-        assert_eq!(result, JPY(2000));
+        let (fee, current) = rule.calculate_fee(start, end);
+        assert_eq!(fee, JPY(2000));
+        assert_eq!(current, end);
     }
 
     #[test]
@@ -73,7 +80,6 @@ mod tests {
     fn panics_if_unit_time_is_zero() {
         DescreteLinearFee::new(JPY(1000), Duration::zero());
     }
-    
 
     #[test]
     #[should_panic(expected = "End time must be after start time")]
